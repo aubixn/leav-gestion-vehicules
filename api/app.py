@@ -22,10 +22,11 @@ from engine import LEAVEngine, OBLIGATIONS
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 log = logging.getLogger(__name__)
 
-# ── Chemins ────────────────────────────────────────────────────────────────
+# ── Chemins mis à jour pour Render ──────────────────────────────────────────
 HERE         = Path(__file__).parent.resolve()
-DATA_DIR     = Path("/mnt/user-data/uploads")   # fichiers Excel
-FRONTEND_DIR = HERE.parent / "frontend"         # dossier React
+# On pointe vers le dossier 'data' à la racine du projet GitHub
+DATA_DIR     = HERE.parent / "data" 
+FRONTEND_DIR = HERE.parent / "frontend"
 
 app = Flask(__name__, static_folder=str(FRONTEND_DIR / "public"), static_url_path="")
 
@@ -95,7 +96,6 @@ def health():
 @app.get("/api/data")
 @require_engine
 def get_data():
-    """Payload complet avec assignements courants (incluant modifications manuelles)."""
     return jsonify({**_base, "assignments": _asgn, "unassigned": _unasgn, "stats": _stats()})
 
 
@@ -108,10 +108,6 @@ def get_stats():
 @app.post("/api/assignment/update")
 @require_engine
 def update():
-    """
-    Modifie une association manuellement.
-    Body JSON : { "date": "2025-10-15", "pr": "PR3", "vehicle": "AA-007-BB" | null }
-    """
     body    = request.get_json(force=True, silent=True) or {}
     ds      = body.get("date", "").strip()
     pr      = body.get("pr",   "").strip()
@@ -143,30 +139,26 @@ def update():
     else:
         _asgn.get(ds, {}).pop(pr, None)
 
-    log.info("Association : %s %s → %s", ds, pr, vehicle)
     return jsonify({"ok": True, "warnings": warnings, "stats": _stats()})
 
 
 @app.post("/api/assignment/reset")
 @require_engine
 def reset():
-    """Réinitialise toutes les modifications vers l'optimisation automatique."""
     global _asgn, _unasgn
     _asgn   = json.loads(json.dumps(_base["assignments"]))
     _unasgn = json.loads(json.dumps(_base["unassigned"]))
-    log.info("Associations réinitialisées")
     return jsonify({"ok": True, "stats": _stats()})
 
 
 @app.get("/api/export/csv")
 @require_engine
 def export_csv():
-    """Exporte toutes les associations au format CSV (BOM UTF-8)."""
     FR_DAYS = ["Dimanche","Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi"]
     pref_map = {i["pref_pr"]: v for v, i in _base["vehicles"].items() if i.get("pref_pr")}
 
     buf = io.StringIO()
-    buf.write("\ufeff")   # BOM
+    buf.write("\ufeff")
     w = csv.writer(buf)
     w.writerow(["Date","Jour","Code_Préleveur","Nom_Préleveur","Immatriculation",
                 "Type_Véhicule","Catégories","Véhicule_Préférentiel",
@@ -192,11 +184,10 @@ def export_csv():
     return Response(
         buf.getvalue(),
         mimetype="text/csv; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="LEAV_Vehicules_Q4_2025_Q1_2026.csv"'},
+        headers={"Content-Disposition": 'attachment; filename="LEAV_Vehicules.csv"'},
     )
 
 
-# ── Servir le frontend React ──────────────────────────────────────────────
 @app.get("/", defaults={"path": ""})
 @app.get("/<path:path>")
 def frontend(path):
@@ -207,14 +198,6 @@ def frontend(path):
     return send_from_directory(str(root), "index.html")
 
 
-# ── Démarrage ─────────────────────────────────────────────────────────────
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
-    print(f"\n{'='*52}")
-    print(f"  LEAV · Module Gestion des Véhicules")
-    print(f"  Laboratoire Département de la Vendée")
-    print(f"{'='*52}")
-    print(f"  App  → http://localhost:{port}/")
-    print(f"  API  → http://localhost:{port}/api/data")
-    print(f"{'='*52}\n")
     app.run(host="0.0.0.0", port=port, debug=False)
